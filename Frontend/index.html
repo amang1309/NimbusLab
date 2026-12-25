@@ -12,8 +12,12 @@
     fetch(`${API_BASE}/health`)
       .then((r) => r.json())
       .then((d) => {
-        document.getElementById("status").textContent =
-          `Live: Problem ${d.problem}, Roll ${d.roll_no}, Commit ${d.commit}`;
+        if (d.dbError) {
+          document.getElementById("status").textContent = `Backend error: ${d.dbError}`;
+        } else {
+          document.getElementById("status").textContent =
+            `Live: Problem ${d.problem}, Roll ${d.roll_no}, Commit ${d.commit}`;
+        }
       })
       .catch(() => {
         document.getElementById("status").textContent = "Backend not reachable yet";

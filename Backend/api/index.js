@@ -16,15 +16,18 @@ async function connectDB() {
 }
 
 app.get("/health", async (req, res) => {
+  let dbError = null;
   try {
     await connectDB();
-  } catch (_) {}
+  } catch (err) {
+    dbError = err.message;
+  }
   res.status(200).json({
     roll_no: process.env.ROLL_NO || "SET_ROLL_NO",
     problem: cloudConfig.problemNumber,
     commit: process.env.COMMIT_SHA || process.env.VERCEL_GIT_COMMIT_SHA || "dev",
-    dbState: mongoose.connection.readyState
+    dbState: mongoose.connection.readyState,
+    hasMongoUri: Boolean(process.env.MONGODB_URI),
+    dbError,
   });
 });
-
-module.exports = app;
