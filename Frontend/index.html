@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>NimbusLab — Phase 1</title>
+</head>
+<body>
+  <h1>NimbusLab</h1>
+  <p id="status">Checking backend...</p>
+  <script>
+    const API_BASE = "https://YOUR-BACKEND-URL.onrender.com";
+    fetch(`${API_BASE}/health`)
+      .then((r) => r.json())
+      .then((d) => {
+        document.getElementById("status").textContent =
+          `Live: Problem ${d.problem}, Roll ${d.roll_no}, Commit ${d.commit}`;
+      })
+      .catch(() => {
+        document.getElementById("status").textContent = "Backend not reachable yet";
+      });
+  </script>
+</body>
+</html>
