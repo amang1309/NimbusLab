@@ -11,4 +11,10 @@ module.exports = {
     vcpuPerHour: 3,     // ₹3 per vCPU-hour
     ramGbPerHour: 0.5,  // ₹0.50 per GB-hour
   },
+  osImages: [
+    "Ubuntu 24.04",
+    "Debian 12",
+    "Rocky Linux 9",
+    "Windows Server 2022",
+  ],
 };

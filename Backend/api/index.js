@@ -2,37 +2,38 @@ const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
 const cloudConfig = require("../config/cloudConfig");
+const { connectDB } = require("../services/db");
+const { ensureSeeded } = require("../services/seedDefaults");
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-async function connectDB() {
-  if (mongoose.connection.readyState === 1) return;
-  if (!process.env.MONGODB_URI) {
-    throw new Error("MONGODB_URI is missing in Vercel env vars");
-  }
-  await mongoose.connect(process.env.MONGODB_URI, {
-    serverSelectionTimeoutMS: 5000,
-  });
-}
-
-app.get("/health", async (req, res) => {
-  let dbError = null;
+// Har API call se pehle DB connect + seed ensure karo
+app.use(async (req, res, next) => {
   try {
     await connectDB();
+    await ensureSeeded();
+    next();
   } catch (err) {
-    dbError = err && err.message ? err.message : "DB connection failed";
+    res.status(500).json({ error: "DB init failed", details: err.message });
   }
+});
 
+// Mandatory health check
+app.get("/health", (req, res) => {
   return res.status(200).json({
     roll_no: process.env.ROLL_NO || "SET_ROLL_NO",
     problem: cloudConfig.problemNumber,
     commit: process.env.COMMIT_SHA || process.env.VERCEL_GIT_COMMIT_SHA || "dev",
     dbState: mongoose.connection.readyState,
-    hasMongoUri: Boolean(process.env.MONGODB_URI),
-    dbError,
   });
 });
+
+// Saare routes mount karo
+app.use("/api/auth", require("../routes/auth"));
+app.use("/api/hosts", require("../routes/hosts"));
+app.use("/api/vms", require("../routes/vms"));
+app.use("/api", require("../routes/billing"));
 
 module.exports = app;
