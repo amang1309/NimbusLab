@@ -2,26 +2,430 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>NimbusLab — Phase 1</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NimbusLab — Cloud VM Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131b31;
+      --panel-2: #192340;
+      --text: #e6ecf8;
+      --muted: #9fb0d0;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --border: #263459;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .wrap { max-width: 1180px; margin: 0 auto; }
+    .top {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 18px;
+    }
+    .badge {
+      background: var(--panel); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 999px; font-size: 13px; color: var(--muted);
+    }
+    .badge.ok { color: var(--ok); border-color: rgba(34,197,94,.4); }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px; margin-bottom: 16px;
+    }
+    h1, h2, h3 { margin: 0 0 10px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input, select, button {
+      background: var(--panel-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 9px 12px; font-size: 14px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); color: #061326; border: none; }
+    button.danger { background: rgba(239,68,68,.18); color: #fca5a5; border-color: rgba(239,68,68,.5); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .bar { height: 8px; background: #0a1020; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .bar > div { height: 100%; background: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .pill {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    }
+    .RUNNING { background: rgba(34,197,94,.18); color: #86efac; }
+    .STOPPED { background: rgba(245,158,11,.18); color: #fcd34d; }
+    .TERMINATED { background: rgba(239,68,68,.18); color: #fca5a5; }
+    .msg { font-size: 13px; color: var(--warn); min-height: 18px; margin-top: 8px; }
+    .hidden { display: none; }
+    .small { font-size: 12px; color: var(--muted); }
+  </style>
 </head>
 <body>
-  <h1>NimbusLab</h1>
-  <p id="status">Checking backend...</p>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>NimbusLab IaaS Console</h1>
+        <div id="healthLine" class="small">Checking /health...</div>
+      </div>
+      <div class="row">
+        <span id="sessionBadge" class="badge">Not logged in</span>
+        <button id="logoutBtn" class="hidden" onclick="logout()">Logout</button>
+      </div>
+    </div>
+
+    <!-- Login Card -->
+    <div id="loginCard" class="card">
+      <h2>Login</h2>
+      <div class="row">
+        <input id="email" type="email" placeholder="Email" value="admin@nimbuslab.local" />
+        <input id="password" type="password" placeholder="Password" value="Admin@123" />
+        <button class="primary" onclick="login()">Sign In</button>
+        <button onclick="fillDemo('admin')">Fill Admin</button>
+        <button onclick="fillDemo('student')">Fill Student</button>
+      </div>
+      <div class="small" style="margin-top:8px;">
+        Demo Admin: <code>admin@nimbuslab.local</code> / <code>Admin@123</code> |
+        Demo Tenant: <code>student1@abes.local</code> / <code>Student@123</code>
+      </div>
+      <div id="loginMsg" class="msg"></div>
+    </div>
+
+    <!-- App Section -->
+    <div id="appSection" class="hidden">
+      <!-- Hosts + Policy -->
+      <div class="card">
+        <div class="top" style="margin-bottom:10px;">
+          <h2 style="margin:0;">Physical Hosts (16 Cores · 1.5x Overcommit · 32 GB RAM)</h2>
+          <div class="row">
+            <label class="small">Policy:</label>
+            <select id="policySelect" onchange="changePolicy()">
+              <option value="BEST_FIT">BEST_FIT</option>
+              <option value="FIRST_FIT">FIRST_FIT</option>
+            </select>
+            <button onclick="refreshAll()">Refresh</button>
+          </div>
+        </div>
+        <div id="hostsGrid" class="grid"></div>
+      </div>
+
+      <!-- Create VM -->
+      <div class="card">
+        <h2>Launch New VM</h2>
+        <div class="row">
+          <input id="vmName" type="text" placeholder="VM name (e.g. lab-vm-1)" />
+          <input id="vmVcpu" type="number" min="1" max="24" value="4" style="width:110px;" />
+          <input id="vmRam" type="number" min="1" max="64" value="8" style="width:110px;" />
+          <select id="vmOs"></select>
+          <button class="primary" onclick="createVm()">Create VM</button>
+        </div>
+        <div id="actionMsg" class="msg"></div>
+      </div>
+
+      <!-- VMs Table -->
+      <div class="card">
+        <h2>Virtual Machines</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Tenant</th>
+                <th>Host</th>
+                <th>Spec</th>
+                <th>OS</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="vmsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Billing Summary -->
+      <div class="card">
+        <h2>Billing Summary (₹3 / vCPU-hr · ₹0.50 / GB-hr)</h2>
+        <div id="billingSummary" class="row" style="margin-bottom:10px;"></div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>VM</th>
+                <th>Tenant</th>
+                <th>Status</th>
+                <th>Billable Hours</th>
+                <th>Amount (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="billingBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Event Logs -->
+      <div class="card">
+        <h2>Event Logs (Latest 30)</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Type</th>
+                <th>Tenant</th>
+                <th>Host → Target</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody id="eventsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script>
     const API_BASE = "https://nimbuslab-backend.vercel.app";
-    fetch(`${API_BASE}/health`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.dbError) {
-          document.getElementById("status").textContent = `Backend error: ${d.dbError}`;
-        } else {
-          document.getElementById("status").textContent =
-            `Live: Problem ${d.problem}, Roll ${d.roll_no}, Commit ${d.commit}`;
-        }
-      })
-      .catch(() => {
-        document.getElementById("status").textContent = "Backend not reachable yet";
+    let session = JSON.parse(localStorage.getItem("nimbus_session") || "null");
+    let currentHosts = [];
+
+    function headers() {
+      return {
+        "Content-Type": "application/json",
+        "x-user-id": session?.userId || "",
+      };
+    }
+
+    function fillDemo(type) {
+      if (type === "admin") {
+        email.value = "admin@nimbuslab.local";
+        password.value = "Admin@123";
+      } else {
+        email.value = "student1@abes.local";
+        password.value = "Student@123";
+      }
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch(`${API_BASE}/health`);
+        const d = await res.json();
+        healthLine.textContent = `Backend Live · Problem ${d.problem} · Roll ${d.roll_no} · DB State ${d.dbState}`;
+      } catch {
+        healthLine.textContent = "Backend unreachable";
+      }
+    }
+
+    async function login() {
+      loginMsg.textContent = "";
+      const res = await fetch(`${API_BASE}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.value, password: password.value }),
       });
+      const data = await res.json();
+      if (!res.ok) {
+        loginMsg.textContent = data.error || "Login failed";
+        return;
+      }
+      session = data;
+      localStorage.setItem("nimbus_session", JSON.stringify(session));
+      renderSession();
+      await refreshAll();
+    }
+
+    function logout() {
+      session = null;
+      localStorage.removeItem("nimbus_session");
+      renderSession();
+    }
+
+    function renderSession() {
+      const loggedIn = Boolean(session?.userId);
+      loginCard.classList.toggle("hidden", loggedIn);
+      appSection.classList.toggle("hidden", !loggedIn);
+      logoutBtn.classList.toggle("hidden", !loggedIn);
+      sessionBadge.textContent = loggedIn
+        ? `${session.name} (${session.role} · ${session.tenantKey})`
+        : "Not logged in";
+      sessionBadge.classList.toggle("ok", loggedIn);
+    }
+
+    async function refreshAll() {
+      if (!session?.userId) return;
+      actionMsg.textContent = "";
+
+      const [hostsRes, vmsRes, billRes, evRes] = await Promise.all([
+        fetch(`${API_BASE}/api/hosts`, { headers: headers() }),
+        fetch(`${API_BASE}/api/vms`, { headers: headers() }),
+        fetch(`${API_BASE}/api/billing`, { headers: headers() }),
+        fetch(`${API_BASE}/api/events`, { headers: headers() }),
+      ]);
+
+      if (hostsRes.status === 401) return logout();
+
+      const hostsData = await hostsRes.json();
+      const vmsData = await vmsRes.json();
+      const billData = await billRes.json();
+      const evData = await evRes.json();
+
+      currentHosts = hostsData.hosts || [];
+      policySelect.value = hostsData.policy || "BEST_FIT";
+      policySelect.disabled = session.role !== "ADMIN";
+
+      const prevOs = vmOs.value;
+      vmOs.innerHTML = (hostsData.osImages || [])
+        .map((img) => `<option value="${img}">${img}</option>`)
+        .join("");
+      if (prevOs) vmOs.value = prevOs;
+
+      renderHosts(currentHosts);
+      renderVms(vmsData || []);
+      renderBilling(billData || { tenants: [], items: [] });
+      renderEvents(evData || []);
+    }
+
+    function renderHosts(hosts) {
+      hostsGrid.innerHTML = hosts.map((h) => {
+        const cpuPct = Math.min(100, Math.round((h.usedVcpu / h.maxVcpu) * 100));
+        const ramPct = Math.min(100, Math.round((h.usedRamGb / h.maxRamGb) * 100));
+        return `
+          <div class="card" style="margin:0;background:var(--panel-2);">
+            <div class="row" style="justify-content:space-between;">
+              <strong>${h.name}</strong>
+              <span class="small">${h.hostId} · ${h.status}</span>
+            </div>
+            <div class="small" style="margin-top:8px;">vCPU: ${h.usedVcpu}/${h.maxVcpu} (Free ${h.freeVcpu})</div>
+            <div class="bar"><div style="width:${cpuPct}%"></div></div>
+            <div class="small" style="margin-top:8px;">RAM: ${h.usedRamGb}/${h.maxRamGb} GB (Free ${h.freeRamGb} GB)</div>
+            <div class="bar"><div style="width:${ramPct}%"></div></div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderVms(vms) {
+      const hostOptions = currentHosts.map((h) => h.hostId);
+      vmsBody.innerHTML = vms.map((vm) => {
+        const canMigrate = session.role === "ADMIN" && vm.status !== "TERMINATED";
+        const migrateSelect = canMigrate
+          ? `<select id="mig-${vm._id}" style="padding:5px 7px;font-size:12px;">
+               ${hostOptions.filter((id) => id !== vm.hostId).map((id) => `<option value="${id}">${id}</option>`).join("")}
+             </select>
+             <button style="padding:5px 8px;font-size:12px;" onclick="migrateVm('${vm._id}')">Migrate</button>`
+          : "";
+        return `
+          <tr>
+            <td><strong>${vm.name}</strong></td>
+            <td class="small">${vm.tenantKey}</td>
+            <td>${vm.hostId}</td>
+            <td>${vm.vcpu} vCPU / ${vm.ramGb} GB</td>
+            <td class="small">${vm.osImage}</td>
+            <td><span class="pill ${vm.status}">${vm.status}</span></td>
+            <td class="row" style="gap:6px;">
+              ${vm.status === "RUNNING" ? `<button style="padding:5px 8px;font-size:12px;" onclick="vmAction('${vm._id}','stop')">Stop</button>` : ""}
+              ${vm.status === "STOPPED" ? `<button style="padding:5px 8px;font-size:12px;" onclick="vmAction('${vm._id}','start')">Start</button>` : ""}
+              ${vm.status !== "TERMINATED" ? `<button class="danger" style="padding:5px 8px;font-size:12px;" onclick="vmAction('${vm._id}','terminate')">Terminate</button>` : ""}
+              ${migrateSelect}
+            </td>
+          </tr>
+        `;
+      }).join("") || `<tr><td colspan="7" class="small">No VMs yet.</td></tr>`;
+    }
+
+    function renderBilling(bill) {
+      billingSummary.innerHTML = (bill.tenants || []).map((t) =>
+        `<span class="badge">${t.tenantKey}: ${t.hours} hrs · ₹${t.amount}</span>`
+      ).join("") || `<span class="small">No billing records yet.</span>`;
+
+      billingBody.innerHTML = (bill.items || []).map((i) => `
+        <tr>
+          <td>${i.name}</td>
+          <td class="small">${i.tenantKey}</td>
+          <td><span class="pill ${i.status}">${i.status}</span></td>
+          <td>${i.hours}</td>
+          <td>₹${i.amount}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="5" class="small">No VM charges yet.</td></tr>`;
+    }
+
+    function renderEvents(events) {
+      eventsBody.innerHTML = events.slice(0, 30).map((e) => `
+        <tr>
+          <td class="small">${new Date(e.timestamp).toLocaleString()}</td>
+          <td><strong>${e.type}</strong></td>
+          <td class="small">${e.tenantKey}</td>
+          <td class="small">${e.hostId || "-"}${e.targetHostId ? ` → ${e.targetHostId}` : ""}</td>
+          <td class="small">${e.reason || "-"}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="5" class="small">No events yet.</td></tr>`;
+    }
+
+    async function changePolicy() {
+      const res = await fetch(`${API_BASE}/api/hosts/policy`, {
+        method: "PATCH",
+        headers: headers(),
+        body: JSON.stringify({ policy: policySelect.value }),
+      });
+      const data = await res.json();
+      actionMsg.textContent = res.ok ? `Policy switched to ${data.policy}` : (data.error || "Policy error");
+      await refreshAll();
+    }
+
+    async function createVm() {
+      actionMsg.textContent = "";
+      const res = await fetch(`${API_BASE}/api/vms`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({
+          name: vmName.value.trim() || `vm-${Date.now().toString().slice(-4)}`,
+          vcpu: Number(vmVcpu.value),
+          ramGb: Number(vmRam.value),
+          osImage: vmOs.value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        actionMsg.textContent = `Rejected: ${data.error || "Failed to create VM"}`;
+      } else {
+        vmName.value = "";
+        actionMsg.textContent = `Created ${data.name} on ${data.hostId}`;
+      }
+      await refreshAll();
+    }
+
+    async function vmAction(id, action) {
+      const res = await fetch(`${API_BASE}/api/vms/${id}/${action}`, {
+        method: "POST",
+        headers: headers(),
+      });
+      const data = await res.json();
+      actionMsg.textContent = res.ok ? `${action.toUpperCase()} successful` : (data.error || "Action failed");
+      await refreshAll();
+    }
+
+    async function migrateVm(id) {
+      const targetHostId = document.getElementById(`mig-${id}`)?.value;
+      if (!targetHostId) return;
+      const res = await fetch(`${API_BASE}/api/vms/${id}/migrate`, {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ targetHostId }),
+      });
+      const data = await res.json();
+      actionMsg.textContent = res.ok ? `Migrated to ${targetHostId}` : (data.error || "Migration failed");
+      await refreshAll();
+    }
+
+    checkHealth();
+    renderSession();
+    refreshAll();
   </script>
 </body>
 </html>
