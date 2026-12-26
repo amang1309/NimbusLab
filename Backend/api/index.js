@@ -29,6 +29,9 @@ app.get("/health", (req, res) => {
     dbState: mongoose.connection.readyState,
   });
 });
+app.get("/", (req, res) => {
+  res.status(200).json({ service: "NimbusLab Backend", status: "ok", health: "/health" });
+});
 
 // Saare routes mount karo
 app.use("/api/auth", require("../routes/auth"));
